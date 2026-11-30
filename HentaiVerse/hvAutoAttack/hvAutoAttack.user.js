@@ -6,7 +6,7 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.273
+// @version      2.91.274
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
@@ -1698,7 +1698,22 @@
       const newStr = (typeof value === 'string') ? value : JSON.stringify(value);
       if (storedStr === newStr) return;
       if (typeof GM_setValue === 'undefined' || isLocalStroage) {
-        window.localStorage[`hvAA-${key}`] = newStr;
+        try {
+          window.localStorage[`hvAA-${key}`] = newStr;
+        } catch (e) {
+          if (e.name !== 'QuotaExceededError' || key === `${_server.name}_monsterDB`) throw e;
+          const monsterDB = getWithStringfied('monsterDB', true, {});
+          cutMonsterDB(monsterDB, 0, 500, () => {
+            window.localStorage[`hvAA-${key}`] = newStr;
+          });
+          console.log('auto cut monsterDB to fit local storage quota:', monsterDB.old.length, '=>', JSON.stringify(monsterDB.data).length);
+          try {
+            window.localStorage[`hvAA-${key}`] = newStr;
+          } catch (ee) {
+            if (ee.name === 'QuotaExceededError') console.error('QuotaExceededError after auto cut monsterDB');
+            throw ee;
+          }
+        }
       } else {
         GM_setValue(key, value); // GM 写入前会自动stringify
       }
@@ -7486,47 +7501,7 @@
       }
       if (option.cacheMonsterHP) {
         setIfChanged('monsterMID', monsterMID);
-        const timeList = Object.entries(monsterDB.data).reduce((acc, cur) => [...acc, ...cur[1].data ?? []], []).map(d => d.time).sortBy(x => -(x ?? 0));
-        const legacy = Object.entries(monsterDB.data).reduce((acc, cur) => [...acc, ...Object.keys(cur[1]).map(d => d*1)], []).filter(d => !isNaN(d)).sortBy(x => Math.abs(x - level));
-        let targets = [...timeList, ...legacy];
-        let keepCount = Math.max(0, option.maxHPCache) || targets.length;
-        while (true) {
-          try {
-            targets = targets.slice(0, keepCount);
-            const end = targets.slice(-1);
-            let endCount = targets.filter(d => d === end).length;
-            for (const name in monsterDB.data) {
-              const mon = monsterDB.data[name];
-              mon.data = mon.data?.sortBy(d => -(d.time ?? 0)).filter(d => {
-                if (d.time !== end) return targets.includes(d.time);
-                if (endCount <= 0) return false;
-                endCount--;
-                return true;
-              });
-              if (!mon.data?.length) delete mon.data;
-
-              for (const key in mon) {
-                if (['mid', 'data'].includes(key)) continue;
-                const keyNum = key * 1;
-                if (targets.includes(keyNum) && (endCount > 0 || end !== keyNum)) {
-                  if (end === keyNum) endCount--;
-                  continue;
-                }
-                delete mon[key];
-              }
-
-              if (Object.keys(mon).length <= 1) delete monsterDB.data[name];
-            }
-            setIfChanged('monsterDB', monsterDB);
-            break;
-          } catch (error) {
-            if (error instanceof DOMException && error.name === 'QuotaExceededError') {
-              keepCount = Math.floor(keepCount / 2);
-              continue;
-            }
-            break;
-          }
-        }
+        cutMonsterDB(monsterDB, option.maxHPCache, level);
       }
       battle.data.monsterStatus = monsterStatus;
 
@@ -7562,6 +7537,51 @@
         }, 700);
       } else {
         bugLog[i].className = 'tlbQRA';
+      }
+    }
+  }
+
+  function cutMonsterDB(monsterDB, maxHPCache, level, after) {
+    const timeList = Object.entries(monsterDB.data).reduce((acc, cur) => [...acc, ...cur[1].data ?? []], []).map(d => d.time).sortBy(x => -(x ?? 0));
+    const legacy = Object.entries(monsterDB.data).reduce((acc, cur) => [...acc, ...Object.keys(cur[1]).map(d => d*1)], []).filter(d => !isNaN(d)).sortBy(x => Math.abs(x - level));
+    let targets = [...timeList, ...legacy];
+    let keepCount = Math.max(0, maxHPCache) || targets.length;
+    while (true) {
+      try {
+        targets = targets.slice(0, keepCount);
+        const end = targets.slice(-1);
+        let endCount = targets.filter(d => d === end).length;
+        for (const name in monsterDB.data) {
+          const mon = monsterDB.data[name];
+          mon.data = mon.data?.sortBy(d => -(d.time ?? 0)).filter(d => {
+            if (d.time !== end) return targets.includes(d.time);
+            if (endCount <= 0) return false;
+            endCount--;
+            return true;
+          });
+          if (!mon.data?.length) delete mon.data;
+
+          for (const key in mon) {
+            if (['mid', 'data'].includes(key)) continue;
+            const keyNum = key * 1;
+            if (targets.includes(keyNum) && (endCount > 0 || end !== keyNum)) {
+              if (end === keyNum) endCount--;
+              continue;
+            }
+            delete mon[key];
+          }
+
+          if (Object.keys(mon).length <= 1) delete monsterDB.data[name];
+        }
+        setIfChanged('monsterDB', monsterDB);
+        if (typeof after === 'function') after();
+        break;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+          keepCount = Math.floor(keepCount * 0.9);
+          continue;
+        }
+        break;
       }
     }
   }
