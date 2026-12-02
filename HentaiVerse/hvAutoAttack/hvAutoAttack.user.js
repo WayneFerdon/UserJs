@@ -6,7 +6,7 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.274
+// @version      2.91.275
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
@@ -53,10 +53,7 @@
   dataFlags.local = [...dataFlags.battleDatas, 'stamina', 'logCache', 'statsStatic', 'proficiency', 'difficulty'];
   dataFlags.standalone = [...dataFlags.sharable, ...dataFlags.local, 'arena', 'lastUrl', 'ability', 'lastSwitch', 'itemWorldDatas', 'lastPersona', 'lastEquipSet'];
   dataFlags.excludeStandalone = { 'option': ['optionStandalone', 'version', 'lang'] };
-  const _1s = 1000;
-  const _1m = 60 * _1s;
-  const _1h = 60 * _1m;
-  const _1d = 24 * _1h;
+  const _1s = 1000, _1m = 60 * _1s, _1h = 60 * _1m, _1d = 24 * _1h, _1w = 7 * _1d;
   const difficulty = {
     'Normal': { names: ['普通×1', '普通×1', 'Normal×1'], tower: 1, hpboost: 0 },
     'Hard': { names: ['困难×2', '困難×2', 'Hard×2'], tower: 7, hpboost: 0.1 },
@@ -8770,7 +8767,7 @@ text-align: left;
       battle.turn ??= (zeroturn || initturn) ? 0 : 1;
       battle.actions ??= battle.turn ?? (initturn ? 0 : 1);
       stats.data.self._turn += battle.turn + ((battle.turn >= stats.data.self._prevBattleTurn) ? - stats.data.self._prevBattleTurn : 1);
-      stats.data.self._actions += battle.actions + ((battle.actions >= stats.data.self._prevBattleActions) ? - stats.data.self._prevBattleActions : 1);
+      stats.data.self._actions = (stats.data.self._actions ??= 0) + battle.actions + ((battle.actions >= stats.data.self._prevBattleActions) ? - stats.data.self._prevBattleActions : 1);
       [stats.data.self._prevBattleTurn, stats.data.self._prevBattleActions] = [battle.turn, battle.actions];
     }
     if (realtime.monsterAlive === 0) {
