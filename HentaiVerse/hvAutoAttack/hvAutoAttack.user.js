@@ -1481,8 +1481,8 @@
       if (g.disabled !== value) g.disabled = temporary ? value : setValue('disabled', value);
     }
 
-    async function waitPause(isForBattle, ms) { try {
-      return await until(() => !getPause(), ms ?? (0.25 * _1s), isForBattle);
+    async function waitPause(subsecond, ms) { try {
+      return await until(() => !getPause(), ms ?? (0.25 * _1s), subsecond);
     } catch (err) { console.error(err); }}
 
     function setArenaDisplay() {
@@ -9065,16 +9065,16 @@ text-align: left;
       popup,
       $debug,
 
-      insert: function (url, data, method, context = {}, headers = {}, isForBattle) {
-        return $ajax.fetch(url, data, method, context, headers, true, isForBattle);
+      insert: function (url, data, method, context = {}, headers = {}, subsecond) {
+        return $ajax.fetch(url, data, method, context, headers, true, subsecond);
       },
-      fetch: function (url, data, method, context = {}, headers = {}, isInsert = false, isForBattle) {
+      fetch: function (url, data, method, context = {}, headers = {}, isInsert = false, subsecond) {
         return new Promise((resolve, reject) => {
-          $ajax.add(method, url, data, resolve, reject, context, headers, isInsert, isForBattle);
+          $ajax.add(method, url, data, resolve, reject, context, headers, isInsert, subsecond);
         });
       },
-      open: function (url, data, method, context = {}, headers = {}, isForBattle) {
-        $ajax.fetch(url, data, method, context, headers, false, isForBattle).then(goto).catch( err => { console.error(err); });
+      open: function (url, data, method, context = {}, headers = {}, subsecond) {
+        $ajax.fetch(url, data, method, context, headers, false, subsecond).then(goto).catch( err => { console.error(err); });
       },
       openNoFetch: function (url, newTab) {
         const newWindow = window.open(url, newTab ? '_blank' : '_self');
@@ -9087,7 +9087,7 @@ text-align: left;
         range(count).forEach(_ => list.push(func(...args)));
         return list;
       },
-      add: function (method, url, data, onload, onerror, context = {}, headers = {}, isInsert = false, isForBattle) {
+      add: function (method, url, data, onload, onerror, context = {}, headers = {}, isInsert = false, subsecond) {
         method = !data ? 'GET' : method || 'POST';
         if (method === 'POST') {
           headers['Content-Type'] ??= 'application/x-www-form-urlencoded';
@@ -9110,9 +9110,9 @@ text-align: left;
         context.onload = onload;
         context.onerror = onerror;
         if (isInsert) {
-          $ajax.queue.unshift({ method, url, data, headers, context, onload: $ajax.onload, onerror: $ajax.onerror, isForBattle });
+          $ajax.queue.unshift({ method, url, data, headers, context, onload: $ajax.onload, onerror: $ajax.onerror, subsecond });
         } else {
-          $ajax.queue.push({ method, url, data, headers, context, onload: $ajax.onload, onerror: $ajax.onerror, isForBattle });
+          $ajax.queue.push({ method, url, data, headers, context, onload: $ajax.onload, onerror: $ajax.onerror, subsecond });
         }
         $ajax.next();
       },
@@ -9124,7 +9124,7 @@ text-align: left;
           last = $ajax.getLast();
           if (!last) return true;
           return now - last >= $ajax.interval;
-        }, 0, $ajax.queue[0]?.isForBattle);
+        }, 0, $ajax.queue[0]?.subsecond);
 
         if (!$ajax.queue.length || $ajax.conn >= $ajax.max) return;
         $ajax.setLast(now);
@@ -9148,7 +9148,7 @@ text-align: left;
       },
       send: function () {
         const current = $ajax.queue.shift();
-        delete current.isForBattle;
+        delete current.subsecond;
         GM_xmlhttpRequest(current);
         $ajax.conn++;
         if (!$ajax.debug) return;
@@ -9298,9 +9298,9 @@ text-align: left;
   }
 
   // async time utils
-  function sleep(ms, isForBattle) {
+  function sleep(ms, subsecond) {
     if (!ms || ms <= 0) return;
-    if (!isForBattle || ms >= _1s) return new Promise(resolve => setTimeout(resolve, ms));
+    if (!subsecond || ms >= _1s) return new Promise(resolve => setTimeout(resolve, ms));
     ms = Math.max(ms, 50);
     sleep.prototype.timerWorker ??= creatWorker();
     return sleep.prototype.timerWorker(ms);
@@ -9343,10 +9343,10 @@ text-align: left;
     }
   }
 
-  async function until(condition, delay, isForBattle){ try {
+  async function until(condition, delay, subsecond){ try {
     let result;
     delay = delay !== 0 ? Math.max(50, delay??50) : 0;
-    while (!(result = await condition())) await sleep(delay, isForBattle);
+    while (!(result = await condition())) await sleep(delay, subsecond);
     return result;
   } catch (err) { console.error(err); }}
 
