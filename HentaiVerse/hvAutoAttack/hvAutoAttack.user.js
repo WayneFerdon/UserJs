@@ -7464,7 +7464,7 @@
           console.log(hp, '-', sim,'=', hp-sim, monsterDB.data[name], battle.data);
           const TEST = JSON.parse(localStorage.getItem('hvAA-debug') ?? "[]");
           TEST.push({ hp, sim, name, mid, battle, firstLog, time: time(0) });
-          localStorage.setItem('hvAA-debug', JSON.stringify(TEST));
+          setLocal('hvAA-debug', TEST);
         }
         monsterStatus[order] = { order, hp };
         order++;
