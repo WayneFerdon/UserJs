@@ -6,7 +6,7 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.276
+// @version      2.91.277
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
@@ -6495,7 +6495,7 @@
           name: ['塔楼', '塔樓', 'The Tower'],
           title: 'TW',
           content: _ => battle.data.tower,
-          format: formatted => `<div style="font-size: 9pt!important">${getDiffboostDesc(battle.data.diffboost)}</div>`,
+          format: formatted => `<div style="font-size: 9pt!important">${getDiffboostDesc(battle.data.diffboostLab)}</div>`,
         }
       }
       const type = battle.data.roundType;
@@ -7417,7 +7417,7 @@
       }
       if (battle.data.roundType === 'ar') {
         if ([33, 34, 35].includes(id)) battle.data.difficulty = 'PFUDOR';
-        battle.data.diffboostLab = id === 34 ? 1 : id === 35 ? 2 : undefined;
+        battle.data.diffboostLab = id === 34 ? 50 : id === 35 ? 100 : undefined;
       }
       if (!battle.data.roundType) console.warn('Unable to get battle type from log:', _server, firstLog);
     }
@@ -7431,7 +7431,8 @@
 
     if (battle.data?.tower) {
       battle.data.difficulty = Object.keys(difficulty).filter(id => difficulty[id].tower <= battle.data.tower).sortBy(id => -difficulty[id].tower)[0];
-      battle.data.diffboost = battle.data.tower > 40 ? (battle.data.tower - 40) * 5 : undefined;
+      // TW 楼层加成按 lab 类处理：写入 diffboostLab（db 原值），特殊怪不生效
+      battle.data.diffboostLab = battle.data.tower > 40 ? (battle.data.tower - 40) * 5 : undefined;
     } else if (battle.data.roundType === 'iw') {
       const iwEquip = arena.equip?.data;
       battle.data.iwBoostUnknown = !iwEquip;
@@ -8347,8 +8348,8 @@
   *   HP = stageBoost > 1 ? ceil(baseHp * stageBoost) : baseHp
   *   stageBoost = 1 + (diffboost + boostLab) / [100 × difficulty]，作用在最外层（+50 也参与倍率）
   *     使总倍率 difficulty × stageBoost = difficulty + (diffboost + boostLab)/100，与 getHPRatio 一致
-  *     - diffboost：IW/tower 加成，作用所有怪（UI 显示 "+X%DMG&HP"）
-  *     - boostLab：arena #34/+50%、#35/+100%，lab-only，特殊怪排除（UI 显示 "lab+X%DMG&HP"）
+  *     - diffboost：IW 装备加成，作用所有怪（UI 显示 "+X%DMG&HP"）
+  *     - boostLab：diffboostLab 原值（TW 楼层加成、arena #34=50/#35=100），lab-only，特殊怪排除
   *     - #34 锁定难度2 → 分母 200 → 最外层 ×1.25（wiki 标称 +50%）；#35 缺数据，同结构 ×1.5
   *   level_mod = clamp(level-100) / 100, 1, 4)
   *   服务器参数表差异：wiki 的 classMod 是 1+boost 形式；091e对 MID 16–24
@@ -8377,7 +8378,8 @@
     //   与 getHPRatio 的加法结构一致；难度=2 时分母=200（即观测到的「半效」），wiki 标称与实测统一。
     const difficultyMod = 1 + (difficulty[battleData?.difficulty]?.hpboost ?? 0);
     // boostLab（arena #34/#35）lab-only（UI 显示 "lab+X%"），特殊怪排除；
-    // diffboost（IW/tower）作用所有怪（UI 显示 "X%" 无 lab 前缀），特殊怪保留。
+    // diffboost（IW 装备加成）作用所有怪，特殊怪保留；
+    // diffboostLab（TW 楼层加成 / arena lab）lab-only，特殊怪排除。
     const labBoost = profile.classMod ? 0 : getDiffboostLab(battleData);
     const stageBoost = 1 + ((battleData?.diffboost ?? 0) + labBoost) / (100 * difficultyMod);
     // END 缩放幂律常数按版本分池（2026-11-27 分池拟合；两池均 100% 精确）：
@@ -8518,7 +8520,7 @@
       //   #34 锁定难度2、无常规 boost，故 (1+1+50/100) = 2.5 = 2×1.25
       //   等价于 calcHPByProfile 的外层 stageBoost = 1 + db/(100×difficulty)
       // boostLab lab-only（实测 10 只特殊怪 #34 样本均精确等于无 boost 表值），特殊怪排除；
-      // diffboost 作用所有怪，保留。
+      // diffboost（IW）作用所有怪，保留；diffboostLab（TW/arena lab）特殊怪排除。
       const labBoost = name && findSpecialMonster(name) ? 0 : getDiffboostLab(base);
       return 1 + (difficulty[base.difficulty]?.hpboost ?? 0) + ((base.diffboost??0) + labBoost) / 100;
     }
@@ -8541,9 +8543,8 @@
 
 
   function getDiffboostLab(base) {
-    // wiki 标称 #34 +50%、#35 +100%；按 stageBoost=1+value/(100×difficulty)，
-    //   难度2 时分母 200：#34 实测 ×1.25，#35 为 ×1.5（缺数据，同结构外推）
-    return base.diffboostLab === 1 ? 50 : base.diffboostLab === 2 ? 100 : 0;
+    // diffboostLab 直接保存 db 原值：TW 楼层加成 (tower-40)*5，arena #34=50 / #35=100。
+    return base.diffboostLab || 0;
   }
 
   function fixMonsterStatus(battle) { // 修复monsterStatus
