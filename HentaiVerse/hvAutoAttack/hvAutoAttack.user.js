@@ -6,7 +6,7 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.277
+// @version      2.91.278
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
@@ -1213,10 +1213,9 @@
       setAlarm('Riddle');
       const option = g.option;
       const answerTime = option.riddleAnswerTime;
-      let time;
-      const timeDiv = gE('#riddlecounter>div>div', 'all');
+      let time, timeDiv;
       while (time === undefined || time > answerTime) {
-        if (timeDiv.length === 0) {
+        if ((timeDiv = gE('#riddlecounter>div>div', 'all')).length === 0) {
           await sleep(_1s);
           continue;
         }
@@ -1228,7 +1227,7 @@
         document.title = time;
         await sleep(_1s);
       }
-      for (let ans of gE('#riddler1>*', 'all').children) {
+      for (let ans of gE('#riddler1>*', 'all')) {
         if (!ans.children[0].children[0].checked) continue;
         gE('#riddlesubmit').click();
         return;
@@ -1362,6 +1361,12 @@
       const hvAAPauseUI = runtime.document.body.appendChild(cE('div'));
       hvAAPauseUI.classList.add('hvAAPauseUI');
       setPauseUI(hvAAPauseUI);
+      (async () => {
+        if (!option.idleReload) return;
+        await sleep(option.idleReload * _1s);
+        await waitPause();
+        goto();
+      })();
       asyncOnIdle();
       return true;
     }
@@ -2621,6 +2626,7 @@
                     `${UI.l('延迟', '延遲', 'Delay')}: 1. ${UI.for('delay', UI.hidden(UI.l('延迟: ', '延遲: ', 'Delay: ')) + UI.l('Buff/Debuff/其他技能', 'Buff/Debuff/其他技能', 'Skills&BUFF/DEBUFF Spells'))}: ${UI.number('delay', 200)}ms 2. ${UI.for('delay2', UI.hidden(UI.l('延迟: ', '延遲: ', 'Delay: ')) + UI.l('其他', '其他', 'Other'))}: ${UI.number('delay2', 30)}ms (`,
                     UI.l('说明: 单位毫秒，且在设定值基础上取其的50%-150%进行延迟，0表示不延迟', '說明: 單位毫秒，且在設定值基礎上取其的50%-150%進行延遲，0表示不延遲', 'Note: unit milliseconds, and based on the set value multiply 50% -150% to delay, 0 means no delay'),
                   ),
+                  `${UI.l('自动刷新', '自動刷新', 'Auto Reload')}${UI.number('idleReload', 0)}s${UI.l('，0则不自動刷新', '，0則不自動刷新', ', 0 for disabled.')}`,
                   UI.div(UI.l('频率指示符号', '頻率指示符號', 'Frequency Signal'), ': ', UI.text('frequencySign1'), ' & ', UI.text('frequencySign2')),
                   UI.hidden(UI.for('frequencySign1', UI.l('频率指示符号 1', '頻率指示符號 1', 'Frequency Signal 1'))),
                   UI.hidden(UI.for('frequencySign2', UI.l('频率指示符号 2', '頻率指示符號 2', 'Frequency Signal 2'))),
