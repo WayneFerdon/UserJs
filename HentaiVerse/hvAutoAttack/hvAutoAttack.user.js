@@ -6,7 +6,7 @@
 // @description  HV auto attack script, for the first user, should configure before use it.
 // @description:zh-CN HV自动打怪脚本，初次使用，请先设置好选项，请确认字体设置正常
 // @description:zh-TW HV自動打怪腳本，初次使用，請先設置好選項，請確認字體設置正常
-// @version      2.91.280
+// @version      2.91.281
 // @author       dodying
 // @namespace    https://github.com/dodying/
 // @supportURL   https://github.com/dodying/UserJs/issues
@@ -1113,10 +1113,12 @@
         case 'Battle': {
           if (_query.ss !== 'tw') return;
           const arena = getWithStringfied('arena', true, {});
-          const attempts = gE('#towerstart').innerText.match(/.*: (\d+) \/ \d+(?:\n|.)*: \d+ \/ \d+/)[1] * 1;
-          if ((arena.data.cached?.tw?.data??0) <= attempts) {
+          const attempts = gE('#towerstart').innerText.match(/.*: (\d+) \/ \d+(?:\n|.)*: \d+ \/ \d+/)[1] * 1 + 1;
+          const today = time(2);
+          const current = arena.data.cached?.tw;
+          if ((current?.data??0) <= attempts || current?.date !== today) {
             arena.data.cached ??= {};
-            arena.data.cached.tw = { data: attempts };
+            arena.data.cached.tw = { data: attempts, date: today };
           }
           setIfChanged('arena', arena);
           return;
@@ -6474,7 +6476,6 @@
           ],
           condition: sub => sub[4] === battle.data.roundAll,
           content: sub => sub[3],
-          format: formatted => `<div style="font-size: 9pt!important">${formatted}${getDiffboostDesc(getDiffboostLab(battle.data), true)}</div>`,
         },
         'rb': {
           name: ['浴血', '浴血', 'Ring of Blood'],
@@ -6501,7 +6502,6 @@
           name: ['塔楼', '塔樓', 'The Tower'],
           title: 'TW',
           content: _ => battle.data.tower,
-          format: formatted => `<div style="font-size: 9pt!important">${getDiffboostDesc(battle.data.diffboostLab)}</div>`,
         }
       }
       const type = battle.data.roundType;
@@ -6510,61 +6510,52 @@
       const arena = realtime.arena ??= getWithStringfied('arena', true, {});
       battle.data.postoken ??= arena.data.postoken;
 
-      [{ t: 'iw', k: 'equip'}, { t: 'tw', k: 'tw' }].forEach(({t, k}) => {
+      [{ t: 'iw', k: 'equip' }, { t: 'tw', k: 'tw' }].forEach(({t, k}) => {
         if (!arena.data?.[k] || type === t) return;
         delete arena.data[k];
         setIfChanged('arena', arena);
       });
 
-      let subtype = '', title = `${info?.title??''}`;
-
-      const setNormalSub = function () {
-        for (let sub of (info.list ?? [[]])) {
-          if (info.condition && !info.condition(sub)) continue;
-          title += info.content ? info.content(sub) : '';
-          let formatted = UI.byLang(sub);
-          if (info.format) formatted = info.format(formatted);
-          subtype = formatted ? `<br>${formatted}` : '';
-          subtype += difficulty[battle.data.difficulty] ? `<div style="font-size: 9pt!important">${UI.l(...difficulty[battle.data.difficulty]?.names??[])}</div>` : '';
-          return;
-        }
-      }
-
-      const setDataSub = function (dataName, titleGetter, subtypeGetter) {
-        const obj = arena.data[dataName];
-        if (!obj) return;
-        if (Object.keys(obj.tokens ?? {}).map(k => obj.tokens[k] === battle.data[k]).some(s => !s)) {
-          // 有旧token，移除
-          delete arena.data[dataName];
+      let subtype='', title='';
+      const setDataSub = function (dataName, getCacheData, titleGetter, subtypeGetter) {
+        let data;
+        if (dataName) {
+          let obj = arena.data[dataName];
+          if (!obj) return;
+          if (Object.keys(obj.tokens ?? {}).map(k => obj.tokens[k] === battle.data[k]).some(s => !s)) {
+            delete arena.data[dataName];
+          }
+          if (!arena.data?.[dataName]) {
+            const cache = getCacheData(arena.data.cached?.[dataName]);
+            if (cache) arena.data[dataName] = { data: cache };
+          }
           setIfChanged('arena', arena);
-          return;
+          obj = arena.data[dataName];
+          data = obj.data;
+          obj.tokens = { token: battle.data.token, postoken: battle.data.postoken };
+          setIfChanged('arena', arena);
+        } else {
+          data ??= info.list?.find(d => !(info.condition && !info.condition(d)));
+          titleGetter ??= d => info.content ? info.content(d) : '',
+          subtypeGetter ??= d => {
+            let formatted = UI.byLang(data);
+            if (info.format) formatted = info.format(formatted);
+            return formatted ? `<div style="font-size: 9pt!important">${formatted}</div>` : '';
+          }
         }
-        // 没有token或是当前token，正常显示
-        obj.tokens = { token: battle.data.token, postoken: battle.data.postoken };
-        const data = obj.data;
-        title += titleGetter(data);
-        subtype += subtypeGetter(data);
-        setIfChanged('arena', arena);
+        title = `${info?.title??''}` + titleGetter(data);
+        subtype = subtypeGetter?.(data)??'' + getDiffDesc(battle.data);
       }
 
       switch (type) {
         case 'ar': case 'rb': case 'ba': case 'gr':
-          setNormalSub();
+          setDataSub();
           break;
         case 'tw':
-          setNormalSub();
-          if (!arena.data.tw) {
-            const cache = arena.data.cached?.tw
-            if (cache) arena.data.tw = cache;
-          }
-          setDataSub('tw', d => `[${d}]`, d => `<div style="font-size: 9pt!important">Attempt ${d}</div>`);
+          setDataSub('tw', cache => cache.data, d => `|${d+1}`);
           break;
         case 'iw':
-          if (!arena.data.equip) {
-            const equip = arena.data.cached?.iw?.find(d => d.id === _query['eqids[]'])?.equip;
-            if (equip) arena.data.equip = { data: equip };
-          }
-          setDataSub('equip', d => `${d.world + 1}/${d.max}`, d => `<div style="font-size: 9pt!important">${UI.l(...difficulty[battle.data.difficulty]?.names??[])}<br>${getDiffboostDesc(battle.data.diffboost)}[${d.id}]${d.name}</div>`);
+          setDataSub('equip', cache => cache?.find(d => d.id === _query['eqids[]'])?.equip, d => `${d.world + 1}/${d.max}`, d => `<div style="font-size: 9pt!important">[${d.id}]${d.name}</div>`);
       }
       return { title, full: `${UI.byLang(info?.name ?? ['未知', '未知', 'Unknown'])}:[${title}]${subtype}` };
     }
@@ -7444,7 +7435,7 @@
       const iwEquip = arena.equip?.data;
       battle.data.iwBoostUnknown = !iwEquip;
       battle.data.difficulty = iwEquip?.diffname;
-      battle.data.diffboost = iwEquip ? (iwEquip.diffboost || 0) : undefined;
+      battle.data.diffboost = iwEquip ? getDiffboost(iwEquip) : undefined;
     }
 
     const roundPrev = battle.data.roundNow;
@@ -8388,7 +8379,7 @@
     // diffboost（IW 装备加成）作用所有怪，特殊怪保留；
     // diffboostLab（TW 楼层加成 / arena lab）lab-only，特殊怪排除。
     const labBoost = profile.classMod ? 0 : getDiffboostLab(battleData);
-    const stageBoost = 1 + ((battleData?.diffboost ?? 0) + labBoost) / (100 * difficultyMod);
+    const stageBoost = 1 + (getDiffboost(battleData) + labBoost) / (100 * difficultyMod);
     // END 缩放幂律常数按版本分池（2026-11-27 分池拟合；两池均 100% 精确）：
     //   091.c Persistent → p=1.09300 / c=0.3006995
     //   091.e+ Isekai    → p=1.10135 / c=0.28600798
@@ -8521,7 +8512,7 @@
     // 无 profile 才退回线性 ratio（特殊怪不吃 boostLab，需排除）
     const base = findHPData(data, lv, battle.data, {});
     return base?.hp ? base.hp * getHPRatio(battle.data) / getHPRatio(base) : record?.[lv];
-    
+
     function getHPRatio(base) {
       // 难度与 boost 均为加法结构：1 + hpboost + (db + boostLab)/100
       //   #34 锁定难度2、无常规 boost，故 (1+1+50/100) = 2.5 = 2×1.25
@@ -8529,12 +8520,15 @@
       // boostLab lab-only（实测 10 只特殊怪 #34 样本均精确等于无 boost 表值），特殊怪排除；
       // diffboost（IW）作用所有怪，保留；diffboostLab（TW/arena lab）特殊怪排除。
       const labBoost = name && findSpecialMonster(name) ? 0 : getDiffboostLab(base);
-      return 1 + (difficulty[base.difficulty]?.hpboost ?? 0) + ((base.diffboost??0) + labBoost) / 100;
+      return 1 + (difficulty[base.difficulty]?.hpboost ?? 0) + (getDiffboost(base) + labBoost) / 100;
     }
   }
 
-  function getDiffboostDesc(diffboost, labOnly) {
-    return diffboost ? `<br>${labOnly ? 'lab' : ''}+${diffboost}%DMG&HP<br>` : '';
+  function getDiffDesc(data) {
+    const lab = getDiffboostLab(data);
+    let diffboost = lab || getDiffboost(data);
+    diffboost = diffboost ? `<br>${lab ? 'lab' : ''}+${diffboost}%DMG&HP<br>` : '';
+    return `<div style="font-size: 9pt!important">${UI.l(...difficulty[data.difficulty]?.names??[])}${diffboost}</div>`;
   }
 
   function findHPData(data, lv, target, loosely) {
@@ -8542,17 +8536,15 @@
     for (const d of data) {
       if (d.lv*1 !== lv*1) continue;
       const sameVer = !d.version || !target.version || d.version === target.version;
-      if (sameVer && d.difficulty === target.difficulty && (d.diffboost??0) === (target.diffboost??0) && (d.diffboostLab??0) === (target.diffboostLab??0)) return d;
+      if (sameVer && d.difficulty === target.difficulty && getDiffboost(d) === getDiffboost(target) && getDiffboostLab(d) === getDiffboostLab(target)) return d;
       if (loosely) loosely = d;
     }
     return loosely;
   }
 
-
-  function getDiffboostLab(base) {
-    // diffboostLab 直接保存 db 原值：TW 楼层加成 (tower-40)*5，arena #34=50 / #35=100。
-    return base.diffboostLab || 0;
-  }
+  // diffboostLab 直接保存 db 原值：TW 楼层加成 (tower-40)*5，arena #34=50 / #35=100。
+  function getDiffboostLab(base) { return base?.diffboostLab || 0; }
+  function getDiffboost(base) { return base?.diffboost || 0; }
 
   function fixMonsterStatus(battle) { // 修复monsterStatus
     // document.title = UI.byLang('monsterStatus错误，正在尝试修复', 'monsterStatus錯誤，正在嘗試修復', 'monsterStatus Error, trying to fix');
